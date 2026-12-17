@@ -1,0 +1,19 @@
+{
+  "name": "distributed-workflow-saga-engine",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multi-Tenant Distributed Workflow and Saga Orchestration Engine",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev:backend": "npm run dev --workspace=backend",
+    "dev:frontend": "npm run dev --workspace=frontend",
+    "seed": "npm run seed --workspace=backend",
+    "test": "npm run test --workspace=frontend"
+  },
+  "dependencies": {
+    "mongodb": "^7.10.1"
+  }
+}
