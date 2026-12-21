@@ -6,9 +6,9 @@ const { generateApiKey } = require('../utils/apiKey');
 const { TIER_LIMITS } = require('../middleware/tenantContext');
 const { usageSnapshot } = require('../middleware/rateLimiter');
 
-function publicView(tenant) {
+async function publicView(tenant) {
   const limits = TIER_LIMITS[tenant.tier] || TIER_LIMITS.free;
-  const usage = usageSnapshot(tenant._id.toString(), limits.windowMs, limits.max);
+  const usage = await usageSnapshot(tenant._id.toString(), limits.windowMs, limits.max);
   return {
     _id: tenant._id,
     name: tenant.name,
@@ -25,7 +25,7 @@ router.get('/tiers', (req, res) => res.json(TIER_LIMITS));
 
 router.get('/', async (req, res) => {
   const tenants = await getDb().collection('tenants').find().sort({ createdAt: -1 }).toArray();
-  res.json(tenants.map(publicView));
+  res.json(await Promise.all(tenants.map(publicView)));
 });
 
 // Create a tenant. The plaintext key is returned ONCE — only its hash is stored.
@@ -47,7 +47,7 @@ router.post('/', async (req, res) => {
     const result = await getDb().collection('tenants').insertOne(doc);
     doc._id = result.insertedId;
 
-    res.status(201).json({ ...publicView(doc), apiKey: plain });
+    res.status(201).json({ ...(await publicView(doc)), apiKey: plain });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -64,7 +64,7 @@ router.post('/:id/rotate-key', async (req, res) => {
     );
     const tenant = await tenants.findOne({ _id });
     if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
-    res.json({ ...publicView(tenant), apiKey: plain });
+    res.json({ ...(await publicView(tenant)), apiKey: plain });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -76,7 +76,7 @@ router.post('/:id/revoke', async (req, res) => {
   await tenants.updateOne({ _id }, { $set: { status: 'revoked' } });
   const tenant = await tenants.findOne({ _id });
   if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
-  res.json(publicView(tenant));
+  res.json(await publicView(tenant));
 });
 
 router.delete('/:id', async (req, res) => {
