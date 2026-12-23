@@ -5,6 +5,7 @@ const { getDb } = require('../db');
 const { tenantContext } = require('../middleware/tenantContext');
 const { rateLimiter } = require('../middleware/rateLimiter');
 const { validateGraph } = require('../dagValidate');
+const { executeWorkflow } = require('../executionEngine');
 
 // Every route below is tenant-scoped (discriminator key, ADR Strategy A):
 // every query filters on tenantId, and tenantId is ALWAYS taken from the
@@ -117,5 +118,46 @@ router.post('/validate', (req, res) => {
   const { nodes = [], edges = [] } = req.body;
   res.json(validateGraph(nodes, edges));
 });
+
+
+router.post('/:id/execute', async (req, res) => {
+  try {
+    const workflow = await getDb()
+       .collection('workflows')
+       .findOne({
+        _id: new ObjectId(req.params.id),
+        tenantId: req.tenantId
+      });
+
+    if (!workflow) {
+      return res.status(404).json({
+        error: 'Workflow not found'
+      });
+    }
+
+    const result = await executeWorkflow(
+      workflow,
+      req.body.input || {}
+    );
+
+      await getDb()
+
+        .collection('executions')
+        .insertOne({
+          workflowId: workflow._id,
+          tenantId: req.tenantId,
+          result: result,
+          createdAt: new Date()
+      });
+
+    res.json(result);
+
+  } catch (error) {
+    res.status(500).json({
+      error: error.message
+    });
+  }
+});
+
 
 module.exports = router;
